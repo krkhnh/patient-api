@@ -1,3 +1,25 @@
+server:
+  port: 8080
+  shutdown: graceful  # 12F-IX: fast shutdown
+
 spring:
   application:
     name: be2-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 15s  # 12F-IX: drain window for in-flight requests
+
+jwt:
+  secret: ${JWT_SECRET}              # 12F-III: injected at runtime, never hardcoded
+  expiration-ms: 3600000
+
+gcp:
+  project-id: ${GCP_PROJECT_ID:local-dev}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
