@@ -1,0 +1,21 @@
+server:
+  shutdown: graceful
+
+spring:
+  application:
+    name: be2-backend-test
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+
+jwt:
+  secret: ia3o8Lrd6pLIcFtlsZsKD4zcFxqPKRPM
+  expiration-ms: 3600000
+
+gcp:
+  project-id: test-project
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

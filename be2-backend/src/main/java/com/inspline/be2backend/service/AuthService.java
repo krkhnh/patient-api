@@ -20,6 +20,7 @@ public class AuthService {
     private long expirationMs;
 
     // Hardcoded test credentials — dummy data acceptable per exam scope
+    // TODO replace with real credentials if deemed necessary
     private static final Map<String, String> USERS = Map.of(
             "admin", "password123",
             "doctor", "secret456"
