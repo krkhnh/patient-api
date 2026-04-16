@@ -1,5 +1,5 @@
 # ---- Stage 1: BUILD ----
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM eclipse-temurin:21-jdk-noble AS build
 WORKDIR /workspace
 
 # Copy Gradle wrapper and dependency manifests first — layer cache
@@ -14,11 +14,11 @@ COPY src ./src
 RUN ./gradlew bootJar --no-daemon -x test
 
 # ---- Stage 2: RUN ----
-FROM eclipse-temurin:21-jre-alpine AS run
+FROM eclipse-temurin:21-jre-noble AS run
 WORKDIR /app
 
 # Non-root user for security
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN groupadd -r appgroup && useradd -r -g appgroup appuser
 USER appuser
 
 COPY --from=build /workspace/build/libs/be2-backend-0.0.1-SNAPSHOT.jar app.jar

@@ -1,0 +1,4 @@
+project_id = "inspline-be2"
+region     = "us-east1"
+jwt_secret = "CHANGE_ME_minimum_32_characters_long"
+app_name   = "be2-api"

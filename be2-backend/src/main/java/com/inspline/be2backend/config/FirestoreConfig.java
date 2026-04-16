@@ -14,6 +14,9 @@ public class FirestoreConfig {
     @Value("${gcp.project-id}")
     private String projectId;
 
+    @Value("${gcp.firestore-db:(default)}")
+    private String databaseId;
+
     @Bean
     public Firestore firestore() throws IOException {
         // Uses Application Default Credentials:
@@ -22,6 +25,7 @@ public class FirestoreConfig {
         //              or set FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 for the emulator
         return FirestoreOptions.getDefaultInstance().toBuilder()
                 .setProjectId(projectId)
+                .setDatabaseId(databaseId)
                 .build()
                 .getService();
     }

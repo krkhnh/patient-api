@@ -3,6 +3,5 @@ build/
 .git/
 .idea/
 *.md
-.env
 .env.*
 infra/
