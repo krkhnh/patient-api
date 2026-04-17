@@ -15,6 +15,11 @@ variable "jwt_secret" {
   sensitive   = true
 }
 
+variable "billing_account_id" {
+  description = "GCP billing account ID (format: XXXXXX-XXXXXX-XXXXXX)"
+  type        = string
+}
+
 variable "app_name" {
   description = "Application / Cloud Run service name"
   type        = string

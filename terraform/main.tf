@@ -27,6 +27,7 @@ locals {
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "cloudbuild.googleapis.com",
+    "billingbudgets.googleapis.com",
   ]
 }
 
