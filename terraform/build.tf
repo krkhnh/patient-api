@@ -10,8 +10,7 @@ resource "null_resource" "docker_build" {
   }
 
   provisioner "local-exec" {
-    interpreter = ["bash", "-c"]
-    command     = "sleep 30 && gcloud builds submit --project=${var.project_id} --region=${var.region} --tag=${local.image_uri} ${path.module}/../be2-backend"
+    command = "gcloud builds submit --project=${var.project_id} --region=${var.region} --tag=${local.image_uri} ${path.module}/../be2-backend"
   }
 
   depends_on = [
