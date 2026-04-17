@@ -1,7 +1,12 @@
 # ── Budget Alert — Free-tier spending guard ──────────────────────────────────
 
 data "google_billing_account" "account" {
+  provider        = google.with_quota
   billing_account = var.billing_account_id
+
+  depends_on = [
+    google_project_service.apis["cloudbilling.googleapis.com"],
+  ]
 }
 
 data "google_project" "project" {
@@ -9,6 +14,7 @@ data "google_project" "project" {
 }
 
 resource "google_billing_budget" "monthly" {
+  provider        = google.with_quota
   billing_account = data.google_billing_account.account.id
   display_name    = "${var.app_name} monthly budget"
 

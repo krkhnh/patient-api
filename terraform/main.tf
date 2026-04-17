@@ -18,6 +18,15 @@ provider "google" {
   region  = var.region
 }
 
+# Alias with quota project — needed for APIs like billingbudgets that require it
+provider "google" {
+  alias                 = "with_quota"
+  project               = var.project_id
+  region                = var.region
+  user_project_override = true
+  billing_project       = var.project_id
+}
+
 # ── Enable required GCP APIs ────────────────────────────────────────────────
 
 locals {
@@ -28,6 +37,7 @@ locals {
     "iam.googleapis.com",
     "cloudbuild.googleapis.com",
     "billingbudgets.googleapis.com",
+    "cloudbilling.googleapis.com",
   ]
 }
 
