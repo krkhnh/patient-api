@@ -6,7 +6,7 @@ WORKDIR /workspace
 COPY gradlew .
 COPY gradle ./gradle
 RUN chmod +x gradlew
-COPY build.gradle settings.gradle ./
+COPY build.gradle settings.gradle gradle.lockfile ./
 RUN ./gradlew dependencies --no-daemon -q 2>/dev/null || true
 
 # Copy source and build fat JAR

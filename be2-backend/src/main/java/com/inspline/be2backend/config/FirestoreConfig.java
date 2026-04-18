@@ -1,5 +1,7 @@
 package com.inspline.be2backend.config;
 
+import com.google.auth.oauth2.AccessToken;
+import com.google.auth.oauth2.OAuth2Credentials;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,14 +21,15 @@ public class FirestoreConfig {
 
     @Bean
     public Firestore firestore() throws IOException {
-        // Uses Application Default Credentials:
-        // - Cloud Run: automatic via attached service account
-        // - Local dev: set GOOGLE_APPLICATION_CREDENTIALS to service account key JSON path
-        //              or set FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 for the emulator
-        return FirestoreOptions.getDefaultInstance().toBuilder()
+        FirestoreOptions.Builder builder = FirestoreOptions.newBuilder()
                 .setProjectId(projectId)
-                .setDatabaseId(databaseId)
-                .build()
-                .getService();
+                .setDatabaseId(databaseId);
+
+        // Emulator ignores credentials — use dummy to avoid ADC lookup failing in Docker
+        if (System.getenv("FIRESTORE_EMULATOR_HOST") != null) {
+            builder.setCredentials(OAuth2Credentials.create(new AccessToken("emulator", null)));
+        }
+
+        return builder.build().getService();
     }
 }

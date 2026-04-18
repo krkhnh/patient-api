@@ -28,17 +28,32 @@ graph TB
 
 ## Quick Start (Local)
 
+**Step 1 — Clone**
 ```bash
-git clone <repo-url> && cd be2-backend
+git clone <repo-url>
+cd be2-backend
+```
 
-# Option A: Firestore emulator (no GCP credentials needed)
-gcloud beta emulators firestore start --host-port=127.0.0.1:8090  # terminal 1
+**Step 2 — Install** (downloads all dependencies and compiles)
+```bash
+./gradlew build -x test
+```
 
+**Step 3 — Run**
+
+Option A: Firestore emulator (no GCP credentials needed)
+```bash
+# Terminal 1: start emulator
+gcloud beta emulators firestore start --host-port=127.0.0.1:8090
+
+# Terminal 2: run app
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 \
 JWT_SECRET=this-is-a-32-byte-secret-key-here \
-./gradlew bootRun                                                  # terminal 2
+./gradlew bootRun
+```
 
-# Option B: Real Firestore (requires service account key)
+Option B: Real Firestore (requires service account key)
+```bash
 GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json \
 JWT_SECRET=this-is-a-32-byte-secret-key-here \
 GCP_PROJECT_ID=inspline-be2 \
