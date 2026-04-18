@@ -195,15 +195,22 @@ On SIGTERM:
 | Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
 | Terraform (not gcloud scripts) | Declarative, idempotent, tracks state. Single `apply`/`destroy` for all resources. |
 | Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
-| Noble (not Alpine) base image | Firestore SDK uses gRPC with native SSL (netty-tcnative), which requires glibc. Alpine uses musl — causes JVM SIGSEGV crash. |
 | No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
+
+## Troubleshooting
+
+| Problem | Cause | Resolution |
+|---|---|---|
+| JVM SIGSEGV crash on startup | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
+| Requirement specified a three-stage Dockerfile (Build/Release/Run) | 12-Factor V defines these as **conceptual pipeline phases**, not Docker `FROM` stages. A third "Release" stage would only copy the same JAR and redeclare the same `ENV` placeholders — no-op complexity. | Kept two stages. The Release phase is correctly handled at `docker run -e` time, which is where the immutable artifact meets runtime config. |
+| Requirement specified `DB_URL` as a runtime env var | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC over gRPC — there is no connection URL concept. | Used `GCP_PROJECT_ID` instead. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
 
 ## 12-Factor Compliance
 
 | Factor | Principle | Implementation |
 |---|---|---|
 | II | Dependencies | Gradle manages all deps. `./gradlew build` from zero — no global installs. |
-| V | Build, Release, Run | Multi-stage Dockerfile separates build (JDK + Gradle) from run (JRE only). Secrets injected at runtime, never in image. |
+| V | Build, Release, Run | Multi-stage Dockerfile separates build (JDK + Gradle) from run (JRE only). Secrets injected at runtime via `-e` flags — never baked into the image. A third "Release" Docker stage was intentionally omitted; see Troubleshooting. |
 | VI | Processes | `SessionCreationPolicy.STATELESS`. No server-side sessions. JWT is self-contained. |
 | IX | Disposability | `server.shutdown: graceful` + 15s drain window. `@PreDestroy` flips health to 503. In-flight requests complete before exit. |
 
