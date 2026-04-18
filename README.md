@@ -2,6 +2,18 @@
 
 Stateless REST API with JWT authentication, Firestore persistence, graceful shutdown, multi-stage Docker build, and Terraform IaC — deployed to GCP Cloud Run.
 
+## Deployed Service URL
+
+**https://be2-api-zyx4xq2meq-ue.a.run.app**
+
+```bash
+# Quick smoke test
+curl https://be2-api-zyx4xq2meq-ue.a.run.app/health
+curl -X POST https://be2-api-zyx4xq2meq-ue.a.run.app/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"password123"}'
+```
+
 ## Repository Layout
 
 ```
@@ -153,3 +165,23 @@ Used via the Claude Code CLI (`claude`) throughout the entire development proces
 | Build triggered by source hash (not `timestamp()`) | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. No GitHub-triggered CI/CD; builds are intentionally Terraform-driven for simplicity. |
 | Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail, despite correct billing account ID, numeric project number, and minimal config. Workaround: create the budget manually in GCP Console → Billing → Budgets & alerts ($1 limit, 50%/90% thresholds). |
 | No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
+
+## My Personal Contribution
+
+My role was **selecting the overall direction, reviewing and approving AI proposals, and prompting corrections when output was wrong or incomplete** — not manual code authoring.
+
+No significant lines of code were written manually. The AI (Claude Code) generated all source code, Terraform, and Dockerfile. I chose the task, chose GCP as the cloud provider, reviewed each output, and redirected when needed.
+
+## Skipped / Abandoned Items
+
+| Item | Reason |
+|---|---|
+| Billing budget Terraform (`google_billing_budget`) | GCP API consistently returned `400 invalid argument` with no field-level detail despite correct config. Abandoned after multiple attempts; budget was created manually in GCP Console instead. This is not a required IaC item (IaC minimum is compute + DB + network). |
+
+All eight task requirements and five checkpoints are otherwise fully satisfied.
+
+## Free Credits & AI Tool Usage
+
+**Plan:** Claude Code Pro (Anthropic) — used throughout the entire project for all code generation, debugging, and documentation.
+
+**GCP credits:** No paid credits used. All GCP resources run on Always Free tier (Cloud Run: 2M requests/month free; Firestore: 1GB + 50K reads/day free; Cloud Build: 120 build-minutes/day free). Total GCP spend: $0.
