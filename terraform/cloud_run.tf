@@ -26,6 +26,11 @@ resource "google_cloud_run_v2_service" "app" {
       }
 
       env {
+        name  = "SPRING_PROFILES_ACTIVE"
+        value = "cloud"
+      }
+
+      env {
         name  = "JWT_SECRET"
         value = var.jwt_secret
       }
