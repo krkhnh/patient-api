@@ -112,6 +112,34 @@ Cloud Run is a fully managed serverless platform. Traditional VPC firewall rules
 
 A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no security benefit for a public API.
 
+## AI & Tools Usage
+
+AI tools were used extensively throughout this project. Per the assignment requirement, specific usage is documented below.
+
+### Claude Code (Anthropic) — Primary AI assistant
+
+Used via the Claude Code CLI (`claude`) throughout the entire development process:
+
+| Area | What AI helped with |
+|---|---|
+| Spring Boot setup | Scaffolding `SecurityConfig`, `JwtAuthFilter`, `AuthService`; wiring `OncePerRequestFilter` correctly |
+| Graceful shutdown | Designing `ActiveRequestCounter` + `ShutdownLogger` to satisfy 12F-IX; `@PreDestroy` ordering for Firestore close |
+| Firestore integration | `FirestoreConfig` with emulator auto-detection via `FIRESTORE_EMULATOR_HOST`; named database vs `(default)` tradeoff |
+| Terraform IaC | All `.tf` files — Cloud Run service, Firestore, Artifact Registry, Service Account, IAM bindings, Cloud Build trigger |
+| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → gRPC SIGSEGV and switching to noble |
+| Integration tests | `AuthIntegrationTest`, `PatientIntegrationTest`, `HealthIntegrationTest` with Mockito Firestore mocks |
+| Debugging | Billing budget GCP 400 error diagnosis; `source_hash` trigger to avoid redundant Cloud Build runs |
+| Documentation | README structure, Mermaid architecture diagram, architecture decision table |
+
+### Other Resources
+
+| Resource | Purpose |
+|---|---|
+| GCP documentation | Cloud Run SIGTERM behavior, Firestore Native Mode limits, ADC authentication flow |
+| Spring Boot docs | `server.shutdown=graceful`, `ApplicationListener<ContextClosedEvent>` lifecycle |
+| Terraform Registry | `google_cloud_run_v2_service`, `google_firestore_database`, `null_resource` provider docs |
+| Stack Overflow / GitHub Issues | Noble vs Alpine for gRPC/netty-tcnative; Firestore named database `terraform destroy` behavior |
+
 ## Architecture Decisions
 
 | Decision | Rationale |
