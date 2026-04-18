@@ -2,6 +2,37 @@
 
 Stateless REST API with JWT authentication, Firestore persistence, graceful shutdown, multi-stage Docker build, and Terraform IaC — deployed to GCP Cloud Run.
 
+## Repository Layout
+
+```
+be2-backend/   Spring Boot 4 REST API (Java 21, Gradle)
+terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
+```
+
+## Architecture
+
+```mermaid
+graph TB
+    Client -->|HTTPS| CR[Cloud Run<br/>be2-api]
+    CR -->|gRPC / ADC| FS[(Firestore<br/>Native Mode)]
+    CB[Cloud Build] -->|push| AR[Artifact Registry]
+    AR -->|deploy| CR
+
+    subgraph GCP Project: inspline-be2
+        CR
+        FS
+        AR
+        CB
+        SA[Service Account<br/>be2-api-sa<br/>roles/datastore.user]
+    end
+
+    SA -.->|identity| CR
+    TF[Terraform] -->|provisions| CR
+    TF -->|provisions| FS
+    TF -->|provisions| AR
+    TF -->|provisions| SA
+```
+
 ## Quick Start (Local)
 
 **Step 1 — Clone**
@@ -26,20 +57,68 @@ JWT_SECRET=this-is-a-32-byte-secret-key-here \
 ./gradlew bootRun
 ```
 
-See [`be2-backend/README.md`](be2-backend/README.md) for full API docs, Docker instructions, environment variables, and architecture decisions.
+See [`be2-backend/README.md`](be2-backend/README.md) for full API docs, Docker instructions, environment variables, and graceful shutdown details.
 
-## Infrastructure (Terraform)
+## Infrastructure as Code (Terraform)
+
+All infrastructure is defined in `terraform/` and can be created or destroyed with a single command.
+
+### Prerequisites
+
+```bash
+gcloud auth login
+gcloud auth application-default login
+gcloud config set project inspline-be2
+cd terraform/
+terraform init          # run once, from terraform/ directory
+```
+
+### Create all infrastructure
 
 ```bash
 cd terraform/
-terraform init
-terraform apply -var="jwt_secret=YOUR_32_CHAR_SECRET"   # create all infra
-terraform destroy                                        # delete all infra
+terraform apply # jwt_secret set in .tfvars
+# Manual env var: terraform apply -var="jwt_secret=YOUR_32_CHAR_SECRET"
 ```
 
-## Repository Layout
+This single command provisions:
 
+| Resource | Terraform Resource | Purpose |
+|---|---|---|
+| GCP APIs (5) | `google_project_service` | Enable run, firestore, artifactregistry, iam, cloudbuild |
+| Artifact Registry | `google_artifact_registry_repository` | Docker image storage |
+| Firestore | `google_firestore_database` | Native mode document database |
+| Service Account | `google_service_account` | Cloud Run identity with `roles/datastore.user` |
+| Docker Image | `null_resource` + Cloud Build | Builds and pushes container image |
+| Cloud Run | `google_cloud_run_v2_service` | Serverless compute, `INGRESS_TRAFFIC_ALL` |
+| Public Access | `google_cloud_run_v2_service_iam_member` | `allUsers` invoker policy |
+
+### Delete all infrastructure
+
+```bash
+terraform destroy
 ```
-be2-backend/   Spring Boot 4 REST API (Java 21, Gradle)
-terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
-```
+
+Uses a named Firestore database (`be2-api-db`) instead of `(default)`, so `terraform destroy` cleanly deletes it.
+
+### Network & Firewall (Serverless Equivalent)
+
+Cloud Run is a fully managed serverless platform. Traditional VPC firewall rules are replaced by:
+
+| Traditional Concept | Cloud Run Equivalent | Terraform Resource |
+|---|---|---|
+| Firewall ingress rule | `ingress = "INGRESS_TRAFFIC_ALL"` | `google_cloud_run_v2_service` |
+| Security group / ACL | IAM invoker policy (`allUsers`) | `google_cloud_run_v2_service_iam_member` |
+
+A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no security benefit for a public API.
+
+## Architecture Decisions
+
+| Decision | Rationale |
+|---|---|
+| GCP Cloud Run | Always Free tier (2M requests/month). Handles SIGTERM natively for graceful shutdown demo. |
+| Firestore (not Cloud SQL) | Always Free tier (1GB + 50K reads/day). Cloud SQL has no free tier (~$7/month minimum). |
+| Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
+| Terraform (not gcloud scripts) | Declarative, idempotent, tracks state. Single `apply`/`destroy` for all resources. |
+| Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
+| No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |

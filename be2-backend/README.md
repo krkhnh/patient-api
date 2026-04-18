@@ -1,30 +1,8 @@
 # BE-2: Stateless Patient API
 
-Stateless REST API with JWT authentication, Firestore persistence, graceful shutdown, multi-stage Docker, and Terraform IaC — deployed to GCP Cloud Run.
+Stateless REST API with JWT authentication, Firestore persistence, graceful shutdown, and multi-stage Docker build — deployed to GCP Cloud Run.
 
-## Architecture
-
-```mermaid
-graph TB
-    Client -->|HTTPS| CR[Cloud Run<br/>be2-api]
-    CR -->|gRPC / ADC| FS[(Firestore<br/>Native Mode)]
-    CB[Cloud Build] -->|push| AR[Artifact Registry]
-    AR -->|deploy| CR
-
-    subgraph GCP Project: inspline-be2
-        CR
-        FS
-        AR
-        CB
-        SA[Service Account<br/>be2-api-sa<br/>roles/datastore.user]
-    end
-
-    SA -.->|identity| CR
-    TF[Terraform] -->|provisions| CR
-    TF -->|provisions| FS
-    TF -->|provisions| AR
-    TF -->|provisions| SA
-```
+See the [root README](../README.md) for architecture diagram, Terraform IaC, and architecture decisions.
 
 ## Quick Start (Local)
 
@@ -108,57 +86,6 @@ docker run -p 8080:8080 \
 
 Secrets are never baked into the image — injected at runtime via `-e` flags or Cloud Run env config.
 
-## Infrastructure as Code (Terraform)
-
-All infrastructure is defined in `terraform/` and can be created or destroyed with a single command.
-
-### Prerequisites
-
-```bash
-gcloud auth login
-gcloud auth application-default login
-gcloud config set project inspline-be2
-terraform init          # run once, from terraform/ directory
-```
-
-### Create all infrastructure
-
-```bash
-cd terraform/
-terraform apply -var="jwt_secret=YOUR_32_CHAR_SECRET"
-```
-
-This single command provisions:
-
-| Resource | Terraform Resource | Purpose |
-|---|---|---|
-| GCP APIs (5) | `google_project_service` | Enable run, firestore, artifactregistry, iam, cloudbuild |
-| Artifact Registry | `google_artifact_registry_repository` | Docker image storage |
-| Firestore | `google_firestore_database` | Native mode document database |
-| Service Account | `google_service_account` | Cloud Run identity with `roles/datastore.user` |
-| Docker Image | `null_resource` + Cloud Build | Builds and pushes container image |
-| Cloud Run | `google_cloud_run_v2_service` | Serverless compute, `INGRESS_TRAFFIC_ALL` |
-| Public Access | `google_cloud_run_v2_service_iam_member` | `allUsers` invoker policy |
-
-### Delete all infrastructure
-
-```bash
-terraform destroy
-```
-
-Uses a named Firestore database (`be2-api-db`) instead of `(default)`, so `terraform destroy` cleanly deletes it.
-
-### Network & Firewall (Serverless Equivalent)
-
-Cloud Run is a fully managed serverless platform. Traditional VPC firewall rules are replaced by:
-
-| Traditional Concept | Cloud Run Equivalent | Terraform Resource |
-|---|---|---|
-| Firewall ingress rule | `ingress = "INGRESS_TRAFFIC_ALL"` | `google_cloud_run_v2_service` |
-| Security group / ACL | IAM invoker policy (`allUsers`) | `google_cloud_run_v2_service_iam_member` |
-
-A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no security benefit for a public API.
-
 ## Graceful Shutdown (12-Factor IX)
 
 ```yaml
@@ -185,17 +112,6 @@ On SIGTERM:
 # Terminal 2: curl <service>/health           (returns 503 shutting_down)
 # Terminal 1: request completes normally after 10s
 ```
-
-## Architecture Decisions
-
-| Decision | Rationale |
-|---|---|
-| GCP Cloud Run | Always Free tier (2M requests/month). Handles SIGTERM natively for graceful shutdown demo. |
-| Firestore (not Cloud SQL) | Always Free tier (1GB + 50K reads/day). Cloud SQL has no free tier (~$7/month minimum). |
-| Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
-| Terraform (not gcloud scripts) | Declarative, idempotent, tracks state. Single `apply`/`destroy` for all resources. |
-| Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
-| No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
 
 ## Troubleshooting
 
