@@ -24,7 +24,8 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ActiveRequestCounterIntegrationTest {
@@ -119,5 +120,23 @@ class ActiveRequestCounterIntegrationTest {
         }
         logger.detachAppender(appender);
         executor.shutdown();
+    }
+
+    @Test
+    void onContextClosed_marksShuttingDown() {
+        shutdownLogger.onApplicationEvent(mock(ContextClosedEvent.class));
+        assertThat(healthService.isShuttingDown()).isTrue();
+    }
+
+    @Test
+    void onShutdown_closesFirestore() throws Exception {
+        shutdownLogger.onShutdown();
+        verify(firestore).close();
+    }
+
+    @Test
+    void onShutdown_firestoreCloseError_doesNotPropagate() throws Exception {
+        doThrow(new RuntimeException("gRPC close error")).when(firestore).close();
+        assertDoesNotThrow(() -> shutdownLogger.onShutdown());
     }
 }
