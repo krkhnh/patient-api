@@ -121,4 +121,5 @@ A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no 
 | Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
 | Terraform (not gcloud scripts) | Declarative, idempotent, tracks state. Single `apply`/`destroy` for all resources. |
 | Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
+| Build triggered by source hash (not `timestamp()`) | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. No GitHub-triggered CI/CD; builds are intentionally Terraform-driven for simplicity. |
 | No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |

@@ -6,7 +6,7 @@ locals {
 
 resource "null_resource" "docker_build" {
   triggers = {
-    always_rebuild = timestamp()
+    source_hash = sha1(join("", [for f in fileset("${path.module}/../be2-backend/src", "**") : filesha1("${path.module}/../be2-backend/src/${f}")]))
   }
 
   provisioner "local-exec" {
