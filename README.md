@@ -139,6 +139,7 @@ Used via the Claude Code CLI (`claude`) throughout the entire development proces
 | Spring Boot docs | `server.shutdown=graceful`, `ApplicationListener<ContextClosedEvent>` lifecycle |
 | Terraform Registry | `google_cloud_run_v2_service`, `google_firestore_database`, `null_resource` provider docs |
 | Stack Overflow / GitHub Issues | Noble vs Alpine for gRPC/netty-tcnative; Firestore named database `terraform destroy` behavior |
+| Google Labs (Terraform) | Hands-on learning for first-time Terraform use; confirmed it's the de-facto industry standard and much easier to use than custom scripts |
 
 ## Architecture Decisions
 
@@ -147,7 +148,7 @@ Used via the Claude Code CLI (`claude`) throughout the entire development proces
 | GCP Cloud Run | Always Free tier (2M requests/month). Handles SIGTERM natively for graceful shutdown demo. |
 | Firestore (not Cloud SQL) | Always Free tier (1GB + 50K reads/day). Cloud SQL has no free tier (~$7/month minimum). |
 | Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
-| Terraform (not gcloud scripts) | Declarative, idempotent, tracks state. Single `apply`/`destroy` for all resources. |
+| Terraform (not gcloud scripts) | First-time Terraform user — learned via Google Labs. Chose it because it's the de-facto industry standard, declarative, idempotent, and much easier to use than custom shell scripts. Single `apply`/`destroy` for all resources. |
 | Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
 | Build triggered by source hash (not `timestamp()`) | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. No GitHub-triggered CI/CD; builds are intentionally Terraform-driven for simplicity. |
 | Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail, despite correct billing account ID, numeric project number, and minimal config. Workaround: create the budget manually in GCP Console → Billing → Budgets & alerts ($1 limit, 50%/90% thresholds). |
