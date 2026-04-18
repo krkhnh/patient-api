@@ -54,7 +54,7 @@ class HealthIntegrationTest {
 
         mockMvc.perform(get("/health"))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.status").value("degraded"))
+                .andExpect(jsonPath("$.status").value("unhealthy"))
                 .andExpect(jsonPath("$.db").value("disconnected"));
     }
 

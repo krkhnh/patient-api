@@ -25,7 +25,7 @@ public class HealthController {
         boolean dbOk = healthService.isDbConnected();
         return ResponseEntity.status(dbOk ? 200 : 503)
                 .body(new HealthResponse(
-                        dbOk ? "healthy" : "degraded",
+                        dbOk ? "healthy" : "unhealthy",
                         dbOk ? "connected" : "disconnected",
                         healthService.getUptimeSeconds()
                 ));
