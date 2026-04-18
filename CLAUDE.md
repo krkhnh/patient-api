@@ -59,7 +59,7 @@ Tests mock the `Firestore` bean and use a hardcoded JWT secret — no GCP creden
 ```bash
 terraform init                                           # once
 terraform apply -var="jwt_secret=YOUR_32_CHAR_SECRET"   # provision everything
-terraform destroy -var="jwt_secret=YOUR_32_CHAR_SECRET" # tear down everything
+terraform destroy                                        # tear down everything
 ```
 
 `terraform.tfvars` holds `project_id`, `region`, `billing_account_id`. Copy `terraform.tfvars.example` to set up.

@@ -143,7 +143,7 @@ This single command provisions:
 ### Delete all infrastructure
 
 ```bash
-terraform destroy -var="jwt_secret=YOUR_32_CHAR_SECRET"
+terraform destroy
 ```
 
 Uses a named Firestore database (`be2-api-db`) instead of `(default)`, so `terraform destroy` cleanly deletes it.

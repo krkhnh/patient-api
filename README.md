@@ -34,7 +34,7 @@ See [`be2-backend/README.md`](be2-backend/README.md) for full API docs, Docker i
 cd terraform/
 terraform init
 terraform apply -var="jwt_secret=YOUR_32_CHAR_SECRET"   # create all infra
-terraform destroy -var="jwt_secret=YOUR_32_CHAR_SECRET" # delete all infra
+terraform destroy                                        # delete all infra
 ```
 
 ## Repository Layout
