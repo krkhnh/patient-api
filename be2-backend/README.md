@@ -113,14 +113,6 @@ On SIGTERM:
 # Terminal 1: request completes normally after 10s
 ```
 
-## Troubleshooting
-
-| Problem | Cause | Resolution |
-|---|---|---|
-| JVM SIGSEGV crash on startup | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
-| Requirement specified a three-stage Dockerfile (Build/Release/Run) | 12-Factor V defines these as **conceptual pipeline phases**, not Docker `FROM` stages. A third "Release" stage would only copy the same JAR and redeclare the same `ENV` placeholders — no-op complexity. | Kept two stages. The Release phase is correctly handled at `docker run -e` time, which is where the immutable artifact meets runtime config. |
-| Requirement specified `DB_URL` as a runtime env var | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC over gRPC — there is no connection URL concept. | Used `GCP_PROJECT_ID` instead. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
-
 ## 12-Factor Compliance
 
 | Factor | Principle | Implementation |

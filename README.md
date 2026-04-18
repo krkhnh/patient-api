@@ -138,7 +138,7 @@ Used via the Claude Code CLI (`claude`) throughout the entire development proces
 | Graceful shutdown | Designing `ActiveRequestCounter` + `ShutdownLogger` to satisfy 12F-IX; `@PreDestroy` ordering for Firestore close |
 | Firestore integration | `FirestoreConfig` with emulator auto-detection via `FIRESTORE_EMULATOR_HOST`; named database vs `(default)` tradeoff |
 | Terraform IaC | All `.tf` files — Cloud Run service, Firestore, Artifact Registry, Service Account, IAM bindings, Cloud Build trigger |
-| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → gRPC SIGSEGV and switching to noble |
+| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → gRPC SIGSEGV and switching to noble; diagnosing PID 1 SIGTERM forwarding bug (`sh -c` swallows signal) and fixing with `exec` |
 | Integration tests | `AuthIntegrationTest`, `PatientIntegrationTest`, `HealthIntegrationTest` with Mockito Firestore mocks |
 | Debugging | Billing budget GCP 400 error diagnosis; `source_hash` trigger to avoid redundant Cloud Build runs |
 | Documentation | README structure, Mermaid architecture diagram, architecture decision table |
@@ -164,7 +164,17 @@ Used via the Claude Code CLI (`claude`) throughout the entire development proces
 | Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
 | Build triggered by source hash (not `timestamp()`) | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. No GitHub-triggered CI/CD; builds are intentionally Terraform-driven for simplicity. |
 | Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail, despite correct billing account ID, numeric project number, and minimal config. Workaround: create the budget manually in GCP Console → Billing → Budgets & alerts ($1 limit, 50%/90% thresholds). |
+| `exec` in Dockerfile ENTRYPOINT | `ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child process — Java never receives SIGTERM, so Spring Boot's graceful shutdown and `ShutdownLogger` never fire. Fix: prefix with `exec` so Java replaces `sh` as PID 1 and receives the signal directly. |
 | No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
+
+## Troubleshooting
+
+| Problem | Cause | Resolution |
+|---|---|---|
+| JVM SIGSEGV crash on startup | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
+| `ShutdownLogger` logs missing in Cloud Run | `ENTRYPOINT ["sh", "-c", "java ..."]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child — Java never receives SIGTERM, so Spring Boot's graceful shutdown never runs. Cloud Run then sends SIGKILL. | Prefixed with `exec`: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]`. `exec` replaces the shell with the Java process, making Java PID 1 and ensuring it receives SIGTERM directly. |
+| Requirement specified a three-stage Dockerfile (Build/Release/Run) | 12-Factor V defines these as **conceptual pipeline phases**, not Docker `FROM` stages. A third "Release" stage would only copy the same JAR and redeclare the same `ENV` placeholders — no-op complexity. | Kept two stages. The Release phase is correctly handled at `docker run -e` time, which is where the immutable artifact meets runtime config. |
+| Requirement specified `DB_URL` as a runtime env var | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC over gRPC — there is no connection URL concept. | Used `GCP_PROJECT_ID` instead. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
 
 ## My Personal Contribution
 
