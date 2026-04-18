@@ -14,7 +14,7 @@ terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
 ```bash
 ./gradlew build          # compile + test
 ./gradlew bootRun        # run locally (requires env vars — see below)
-./gradlew test           # run all 16 integration tests
+./gradlew test           # run all integration tests
 ./gradlew test --tests "com.inspline.be2backend.AuthIntegrationTest"  # run single test class
 ```
 
@@ -29,21 +29,26 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 JWT_SECRET=<32-char-key> ./gradlew bootRu
 GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json JWT_SECRET=<32-char-key> GCP_PROJECT_ID=inspline-be2 ./gradlew bootRun
 ```
 
-Tests use a hardcoded JWT secret and mock the `Firestore` bean — no GCP credentials needed.
+Tests mock the `Firestore` bean and use a hardcoded JWT secret — no GCP credentials needed.
 
 ## Architecture
 
 **Request flow:** `HTTPS → Cloud Run (be2-api) → Firestore (Native Mode)`
 
 **Security:**
-- `JwtAuthFilter` (`filter/`) intercepts every request, extracts the `Bearer` token, calls `AuthService.validateAndExtractUsername()`, and sets `SecurityContextHolder`. Expired tokens → 401; invalid tokens → 403.
-- `SecurityConfig` sets `STATELESS` session policy; `/auth/login`, `/health`, `/slow`, `/actuator/health` are public; `/patients/**` requires authentication.
+- `JwtAuthFilter` (`filter/`) extends `OncePerRequestFilter`, extracts the `Bearer` token, calls `AuthService.validateAndExtractUsername()`, and sets `SecurityContextHolder`. Expired tokens → 401; invalid tokens → 403.
+- `SecurityConfig` registers `JwtAuthFilter` and sets `STATELESS` session policy; `/auth/login`, `/health`, `/slow`, `/actuator/health` are public; `/patients/**` requires authentication.
 - Hardcoded credentials live in `AuthService` (`admin/password123`, `doctor/secret456`).
 
 **Graceful shutdown (12F-IX):**
-- `HealthService` tracks a `shutting_down` flag; `ShutdownLogger` sets it via `@PreDestroy`.
+- `ActiveRequestCounter` (`filter/`) is a plain servlet `Filter` that wraps every request with an `AtomicInteger` increment/decrement, providing a live in-flight count.
+- `ShutdownLogger` (`lifecycle/`) implements `ApplicationListener<ContextClosedEvent>`: on context close it calls `HealthService.markShuttingDown()` (causing `/health` → 503) and logs the active count from `ActiveRequestCounter`. Its `@PreDestroy` method then closes the `Firestore` client after the drain window.
 - `server.shutdown: graceful` + 15s drain in `application.yaml` ensures in-flight requests complete before JVM exits.
-- `HealthController` returns 503 once shutdown begins (Cloud Run stops routing new traffic to the instance).
+
+**Patient API** (`/patients/**`, requires JWT):
+- `GET /patients` — list all
+- `GET /patients/{id}` — get by ID (404 if missing)
+- `POST /patients` — create; ID is server-generated UUID; body: `{name, age, diagnosis}`
 
 **Firestore:**
 - `FirestoreConfig` builds the `Firestore` client from `gcp.project-id` and `gcp.firestore-db` config properties; automatically uses the emulator when `FIRESTORE_EMULATOR_HOST` is set.
