@@ -122,4 +122,5 @@ A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no 
 | Terraform (not gcloud scripts) | Declarative, idempotent, tracks state. Single `apply`/`destroy` for all resources. |
 | Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
 | Build triggered by source hash (not `timestamp()`) | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. No GitHub-triggered CI/CD; builds are intentionally Terraform-driven for simplicity. |
+| Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail, despite correct billing account ID, numeric project number, and minimal config. Workaround: create the budget manually in GCP Console → Billing → Budgets & alerts ($1 limit, 50%/90% thresholds). |
 | No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
