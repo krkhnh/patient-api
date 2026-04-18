@@ -1,36 +1,46 @@
 package com.inspline.be2backend.lifecycle;
 
+import com.google.cloud.firestore.Firestore;
+import com.inspline.be2backend.filter.ActiveRequestCounter;
 import com.inspline.be2backend.service.HealthService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ShutdownLogger {
+public class ShutdownLogger implements ApplicationListener<ContextClosedEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(ShutdownLogger.class);
 
     private final HealthService healthService;
+    private final ActiveRequestCounter counter;
+    private final Firestore firestore;
 
-    public ShutdownLogger(HealthService healthService) {
+    public ShutdownLogger(HealthService healthService, ActiveRequestCounter counter, Firestore firestore) {
         this.healthService = healthService;
+        this.counter = counter;
+        this.firestore = firestore;
     }
 
+    // Fires before graceful drain — marks health 503 so load balancer stops routing
+    @Override
+    public void onApplicationEvent(ContextClosedEvent event) {
+        healthService.markShuttingDown();
+        log.info("[SHUTDOWN] Shutdown initiated");
+        log.info("[SHUTDOWN] Draining {} connections", counter.get());
+    }
+
+    // Fires after graceful drain completes — clean up resources
     @PreDestroy
     public void onShutdown() {
-        // (a) Stop accepting new requests — health check returns 503 from now
-        healthService.markShuttingDown();
-        log.info("[SHUTDOWN] SIGTERM received — marking health as 503, stopping new request acceptance");
-
-        // (b) Spring's server.shutdown=graceful drains in-flight requests automatically
-        //     timeout configured via spring.lifecycle.timeout-per-shutdown-phase=15s
-        log.info("[SHUTDOWN] Draining in-flight requests (max 15s timeout)...");
-
-        // (c) Firestore connection pool closed when FirestoreConfig bean is destroyed
-        log.info("[SHUTDOWN] Closing Firestore connections...");
-
-        // (d) Final log entry
-        log.info("[SHUTDOWN] Graceful shutdown complete.");
+        try {
+            firestore.close();
+        } catch (Exception e) {
+            log.warn("[SHUTDOWN] Error closing Firestore: {}", e.getMessage());
+        }
+        log.info("[SHUTDOWN] Closed");
     }
 }
