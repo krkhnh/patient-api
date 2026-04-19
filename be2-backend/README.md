@@ -1,44 +1,17 @@
-# BE-2: Stateless Patient API
+# Inspline BE-2: Stateless Patient API
 
 Stateless REST API with JWT authentication, Firestore persistence, graceful shutdown, and multi-stage Docker build — deployed to GCP Cloud Run.
 
-See the [root README](../README.md) for architecture diagram, Terraform IaC, and architecture decisions.
+See the [root README](../README.md) for project overview, architecture, IaC, quick start, and Docker.
 
-## Quick Start (Local)
+## Table of Contents
 
-**Step 1 — Clone**
-```bash
-git clone <repo-url>
-cd be2-backend
-```
+- [Environment Variables](#environment-variables)
+- [API Reference](#api-reference)
+- [12-Factor Compliance](#12-factor-compliance)
+- [Tests](#tests)
 
-**Step 2 — Install** (downloads all dependencies and compiles)
-```bash
-./gradlew build -x test
-```
-
-**Step 3 — Run**
-
-Option A: Firestore emulator (no GCP credentials needed)
-```bash
-# Terminal 1: start emulator
-gcloud beta emulators firestore start --host-port=127.0.0.1:8090
-
-# Terminal 2: run app
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 \
-JWT_SECRET=this-is-a-32-byte-secret-key-here \
-./gradlew bootRun
-```
-
-Option B: Real Firestore (requires service account key)
-```bash
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json \
-JWT_SECRET=this-is-a-32-byte-secret-key-here \
-GCP_PROJECT_ID=inspline-be2 \
-./gradlew bootRun
-```
-
-## Environment Variables
+# Environment Variables
 
 | Variable | Required | Description |
 |---|---|---|
@@ -48,7 +21,7 @@ GCP_PROJECT_ID=inspline-be2 \
 | `GOOGLE_APPLICATION_CREDENTIALS` | Local only | Path to service account JSON key |
 | `FIRESTORE_EMULATOR_HOST` | Local only | Firestore emulator address (e.g. `127.0.0.1:8090`) |
 
-## API Reference
+# API Reference
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -62,29 +35,17 @@ GCP_PROJECT_ID=inspline-be2 \
 **Test credentials:** `admin` / `password123`, `doctor` / `secret456`
 
 **Auth errors:**
-- No token or tampered token -> `403 {"error": "Token invalid"}`
-- Expired token -> `401 {"error": "Token expired"}`
+- No token or tampered token → `403 {"error": "Token invalid"}`
+- Expired token → `401 {"error": "Token expired"}`
 
-## Docker (Multi-stage Build)
+# 12-Factor Compliance
 
-```bash
-# Build
-docker build -t be2:local .
-
-# Run
-docker run -p 8080:8080 \
-  -e JWT_SECRET=this-is-a-32-byte-secret-key-here \
-  -e GCP_PROJECT_ID=local-dev \
-  -e FIRESTORE_EMULATOR_HOST=host.docker.internal:8090 \
-  be2:local
-```
-
-| Stage | Base Image | Purpose |
+| Factor | Principle | Implementation |
 |---|---|---|
-| Build | `eclipse-temurin:21-jdk-noble` | Gradle build, produces fat JAR |
-| Run | `eclipse-temurin:21-jre-noble` | JRE only, non-root `appuser` |
-
-Secrets are never baked into the image — injected at runtime via `-e` flags or Cloud Run env config.
+| II | Dependencies | Gradle manages all deps. `./gradlew build` from zero — no global installs. |
+| V | Build, Release, Run | Multi-stage Dockerfile separates build (JDK + Gradle) from run (JRE only). Secrets injected at runtime via `-e` flags — never baked into the image. A third "Release" Docker stage was intentionally omitted; see root README [Implementation Notes](../README.md#implementation-notes). |
+| VI | Processes | `SessionCreationPolicy.STATELESS`. No server-side sessions. JWT is self-contained. |
+| IX | Disposability | `server.shutdown: graceful` + 15s drain window. `@PreDestroy` flips health to 503. In-flight requests complete before exit. |
 
 ## Graceful Shutdown (12-Factor IX)
 
@@ -113,16 +74,7 @@ On SIGTERM:
 # Terminal 1: request completes normally after 10s
 ```
 
-## 12-Factor Compliance
-
-| Factor | Principle | Implementation |
-|---|---|---|
-| II | Dependencies | Gradle manages all deps. `./gradlew build` from zero — no global installs. |
-| V | Build, Release, Run | Multi-stage Dockerfile separates build (JDK + Gradle) from run (JRE only). Secrets injected at runtime via `-e` flags — never baked into the image. A third "Release" Docker stage was intentionally omitted; see Troubleshooting. |
-| VI | Processes | `SessionCreationPolicy.STATELESS`. No server-side sessions. JWT is self-contained. |
-| IX | Disposability | `server.shutdown: graceful` + 15s drain window. `@PreDestroy` flips health to 503. In-flight requests complete before exit. |
-
-## Tests
+# Tests
 
 ```bash
 ./gradlew test    # 16 integration tests
@@ -134,13 +86,3 @@ On SIGTERM:
 | `PatientIntegrationTest` | 4 | List patients, get by ID, not found, create patient |
 | `HealthIntegrationTest` | 5 | Healthy, DB disconnected, shutting down, slow endpoint, delay cap |
 | `Be2BackendApplicationTests` | 1 | Spring context loads |
-
-## AI Tool Usage
-
-Claude Code was used for:
-- Implementation plan and architecture design
-- Spring Boot source code (controllers, services, filters, config)
-- Dockerfile (multi-stage build)
-- Terraform configuration (all `.tf` files)
-- Integration test authoring
-- Debugging: Alpine/musl gRPC crash, Spring Boot 4.x test API changes, Firestore mock setup

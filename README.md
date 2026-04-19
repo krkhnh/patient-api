@@ -1,27 +1,53 @@
-# BE-2: Stateless API + Graceful Lifecycle + IaC
+# Inspline BE-2: Stateless API + Graceful Lifecycle + IaC
 
 Stateless REST API with JWT authentication, Firestore persistence, graceful shutdown, multi-stage Docker build, and Terraform IaC — deployed to GCP Cloud Run.
-
-## Deployed Service URL
-
-**https://be2-api-zyx4xq2meq-ue.a.run.app**
-
-```bash
-# Quick smoke test
-curl https://be2-api-zyx4xq2meq-ue.a.run.app/health
-curl -X POST https://be2-api-zyx4xq2meq-ue.a.run.app/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"password123"}'
-```
-
-## Repository Layout
 
 ```
 be2-backend/   Spring Boot 4 REST API (Java 21, Gradle)
 terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
 ```
 
-## Architecture
+## Table of Contents
+
+- [Technologies and Resources Used](#technologies-and-resources-used)
+- [Assignment Requirements](#assignment-requirements)
+- [Environment Variables](#environment-variables)
+- [Quick Start (Local)](#quick-start-local)
+- [Quick Start (GCP)](#quick-start-gcp)
+- [Infrastructure as Code (Terraform)](#infrastructure-as-code-terraform)
+- [API / Backend](#api--backend)
+- [Docker](#docker)
+
+# Technologies and Resources Used
+
+### Claude Code (Anthropic) — Primary AI assistant
+
+Used via the Claude Code CLI throughout the entire development process:
+
+| Area | What AI helped with |
+|---|---|
+| Spring Boot setup | Scaffolding `SecurityConfig`, `JwtAuthFilter`, `AuthService`; wiring `OncePerRequestFilter` correctly |
+| Graceful shutdown | Designing `ActiveRequestCounter` + `ShutdownLogger` to satisfy 12F-IX; `@PreDestroy` ordering for Firestore close |
+| Firestore integration | `FirestoreConfig` with emulator auto-detection via `FIRESTORE_EMULATOR_HOST`; named database vs `(default)` tradeoff |
+| Terraform IaC | All `.tf` files — Cloud Run service, Firestore, Artifact Registry, Service Account, IAM bindings, Cloud Build trigger |
+| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → gRPC SIGSEGV and switching to noble; diagnosing PID 1 SIGTERM forwarding bug (`sh -c` swallows signal) and fixing with `exec` |
+| Integration tests | `AuthIntegrationTest`, `PatientIntegrationTest`, `HealthIntegrationTest` with Mockito Firestore mocks |
+| Debugging | Billing budget GCP 400 error diagnosis; `source_hash` trigger to avoid redundant Cloud Build runs |
+| Documentation | README structure, Mermaid architecture diagram, architecture decision table |
+
+### Other Resources
+
+| Resource | Purpose |
+|---|---|
+| GCP documentation | Cloud Run SIGTERM behavior, Firestore Native Mode limits, ADC authentication flow |
+| Spring Boot docs | `server.shutdown=graceful`, `ApplicationListener<ContextClosedEvent>` lifecycle |
+| Terraform Registry | `google_cloud_run_v2_service`, `google_firestore_database`, `null_resource` provider docs |
+| Stack Overflow / GitHub Issues | Noble vs Alpine for gRPC/netty-tcnative; Firestore named database `terraform destroy` behavior |
+| Google Labs (Terraform) | Hands-on learning for first-time Terraform use; confirmed it's the de-facto industry standard and much easier to use than custom scripts |
+
+# Assignment Requirements
+
+## Architecture Diagram and Decisions
 
 ```mermaid
 graph TB
@@ -45,33 +71,142 @@ graph TB
     TF -->|provisions| SA
 ```
 
-## Quick Start (Local)
+| Decision | Rationale |
+|---|---|
+| GCP Cloud Run | Always Free tier (2M requests/month). Handles SIGTERM natively for graceful shutdown demo. |
+| Firestore (not Cloud SQL) | Always Free tier (1GB + 50K reads/day). Cloud SQL has no free tier (~$7/month minimum). |
+| Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
+| Terraform (not gcloud scripts) | First-time Terraform user — learned via Google Labs. Declarative, idempotent, single `apply`/`destroy` for all resources. |
+| Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
+| Build triggered by source hash | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. |
+| Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail. Created manually in GCP Console instead. Not a required IaC item. |
+| `exec` in Dockerfile ENTRYPOINT | Without `exec`, `sh` is PID 1 and doesn't forward SIGTERM to Java — Spring Boot graceful shutdown never fires. `exec` replaces `sh` with the Java process directly. |
+| No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
+
+## Free Credit/Plan Usage
+
+**Plan:** Claude Code Pro (Anthropic) — used throughout the entire project for all code generation, debugging, and documentation.
+
+**GCP credits:** No paid credits used. All GCP resources run on Always Free tier (Cloud Run: 2M requests/month free; Firestore: 1GB + 50K reads/day free; Cloud Build: 120 build-minutes/day free). Total GCP spend: $0.
+
+## Troubleshooting
+
+| Problem | Cause | Resolution |
+|---|---|---|
+| JVM SIGSEGV crash on startup | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
+| `ShutdownLogger` logs missing in Cloud Run | `ENTRYPOINT ["sh", "-c", "java ..."]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child — Java never receives SIGTERM, so Spring Boot's graceful shutdown never runs. Cloud Run then sends SIGKILL. | Prefixed with `exec`: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]`. `exec` replaces the shell with the Java process, making Java PID 1 and ensuring it receives SIGTERM directly. |
+| `[SHUTDOWN] Draining 0 connections` even with in-flight requests | Cloud Run waits for all in-flight requests to finish **before** sending SIGTERM — by design. With the default 30s timeout, all `/slow` requests complete before shutdown begins, so the drain count is always 0. | Set Cloud Run request timeout to 2s (shorter than the `/slow` delay). Cloud Run sends SIGTERM after 2s even though requests are still running, and `ShutdownLogger` correctly logs the live in-flight count. To trigger: `for i in {1..8}; do curl .../slow?delay=15 &; done; gcloud run services update be2-api --scaling=0 --region us-east1` |
+
+## Implementation Notes
+
+Places where the literal assignment wording was adapted to fit the actual stack:
+
+| Assignment Wording | Implementation | Reason |
+|---|---|---|
+| Three-stage Dockerfile (Build/Release/Run) | Two-stage Dockerfile (Build + Run) | 12-Factor V defines these as **conceptual pipeline phases**, not Docker `FROM` stages. A third "Release" stage would only copy the same JAR and redeclare the same `ENV` placeholders — no-op complexity. The Release phase is correctly handled at `docker run -e` time, where the immutable artifact meets runtime config. |
+| `DB_URL` as a runtime env var | `GCP_PROJECT_ID` instead | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC over gRPC — there is no connection URL concept. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
+
+## Personal Contribution
+
+My role was **selecting the overall direction, reviewing and approving AI proposals, and prompting corrections when output was wrong or incomplete** — not manual code authoring.
+
+No significant lines of code were written manually. The AI (Claude Code) generated all source code, Terraform, and Dockerfile. I chose the task, chose GCP as the cloud provider, reviewed each output, and redirected when needed.
+
+**Skipped / Abandoned Items:**
+
+| Item | Reason |
+|---|---|
+| Billing budget Terraform (`google_billing_budget`) | GCP API consistently returned `400 invalid argument` with no field-level detail despite correct config. Abandoned after multiple attempts; budget was created manually in GCP Console instead. This is not a required IaC item (IaC minimum is compute + DB + network). |
+
+## BE-2 Checklist
+
+| # | Requirement | Status | Implementation |
+|---|---|---|---|
+| 1 | 의존성 매니페스트 완전 명시 | ✅ | `be2-backend/build.gradle` declares all dependencies. `./gradlew build` from zero — no global installs. |
+| 2 | JWT Stateless 인증 | ✅ | `JwtAuthFilter` + `AuthService`; `SessionCreationPolicy.STATELESS`. Login → JWT → protected endpoints. |
+| 3 | Dockerfile + Build/Release/Run 분리 | ✅ | Two-stage Dockerfile (Build: JDK+Gradle; Run: JRE only). See Implementation Notes for why 2 stages, not 3. |
+| 4 | Graceful Shutdown | ✅ | `server.shutdown: graceful` + `ShutdownLogger` + `ActiveRequestCounter`. See [`be2-backend/README.md`](be2-backend/README.md#graceful-shutdown-12-factor-ix). |
+| 5 | IaC (Infrastructure as Code) | ✅ | Terraform provisions all GCP resources with a single `terraform apply`. |
+| 6 | Health Check 엔드포인트 | ✅ | `GET /health` returns 200 (healthy) / 503 (shutting down / DB disconnected). |
+| 7 | 클라우드 배포 | ✅ | Deployed to GCP Cloud Run: https://be2-api-zyx4xq2meq-ue.a.run.app |
+| 8 | 데모 비디오 (5분 이내) | — | Scenarios below. |
+
+**Demo video scenarios (requirement 8):**
+
+| # | Scenario |
+|---|---|
+| (a) | IaC로 인프라 생성 과정 (또는 이미 생성된 리소스 콘솔 확인) |
+| (b) | Docker 빌드 → 클라우드 배포 |
+| (c) | 로그인 → JWT 발급 → 보호된 API 호출 → 만료/변조 토큰 → 401/403 |
+| (d) | `/slow?delay=10` 호출 직후 SIGTERM → Graceful shutdown 로그 |
+| (e) | `/health` 엔드포인트의 정상/비정상 응답 |
+| (f) | 리소스 정리(삭제) 명령 시연 |
+
+# Environment Variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `JWT_SECRET` | Yes | HMAC-SHA256 signing key (min 32 characters) |
+| `GCP_PROJECT_ID` | Yes (prod) | GCP project ID. Defaults to `local-dev` |
+| `FIRESTORE_DB` | No | Firestore database name. Defaults to `(default)` |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Local only | Path to service account JSON key |
+| `FIRESTORE_EMULATOR_HOST` | Local only | Firestore emulator address (e.g. `127.0.0.1:8090`) |
+
+# Quick Start (Local)
 
 **Step 1 — Clone**
 ```bash
 git clone <repo-url>
-cd be2-backend
 ```
 
 **Step 2 — Install** (downloads all dependencies and compiles)
 ```bash
+cd be2-backend
 ./gradlew build -x test
 ```
 
-**Step 3 — Run** (Firestore emulator)
+**Step 3 — Run**
+
+Option A: Firestore emulator (no GCP credentials needed)
 ```bash
-# Terminal 1
+# Terminal 1: start emulator
 gcloud beta emulators firestore start --host-port=127.0.0.1:8090
 
-# Terminal 2
+# Terminal 2: run app
+cd be2-backend
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8090 \
 JWT_SECRET=this-is-a-32-byte-secret-key-here \
 ./gradlew bootRun
 ```
 
-See [`be2-backend/README.md`](be2-backend/README.md) for full API docs, Docker instructions, environment variables, and graceful shutdown details.
+Option B: Real Firestore (requires service account key)
+```bash
+cd be2-backend
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json \
+JWT_SECRET=this-is-a-32-byte-secret-key-here \
+GCP_PROJECT_ID=inspline-be2 \
+./gradlew bootRun
+```
 
-## Infrastructure as Code (Terraform)
+# Quick Start (GCP)
+
+**Deployed service:** https://be2-api-zyx4xq2meq-ue.a.run.app
+
+```bash
+# Health check
+curl https://be2-api-zyx4xq2meq-ue.a.run.app/health
+
+# Login (returns JWT)
+TOKEN=$(curl -s -X POST https://be2-api-zyx4xq2meq-ue.a.run.app/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"password123"}' | jq -r '.token')
+
+# Call protected endpoint
+curl -H "Authorization: Bearer $TOKEN" \
+  https://be2-api-zyx4xq2meq-ue.a.run.app/patients
+```
+
+# Infrastructure as Code (Terraform)
 
 All infrastructure is defined in `terraform/` and can be created or destroyed with a single command.
 
@@ -124,75 +259,27 @@ Cloud Run is a fully managed serverless platform. Traditional VPC firewall rules
 
 A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no security benefit for a public API.
 
-## AI & Tools Usage
+# API / Backend
 
-AI tools were used extensively throughout this project. Per the assignment requirement, specific usage is documented below.
+See [`be2-backend/README.md`](be2-backend/README.md) for API reference, environment variables, 12-Factor compliance, and test details.
 
-### Claude Code (Anthropic) — Primary AI assistant
+# Docker
 
-Used via the Claude Code CLI (`claude`) throughout the entire development process:
+```bash
+# Build
+docker build -t be2:local ./be2-backend
 
-| Area | What AI helped with |
-|---|---|
-| Spring Boot setup | Scaffolding `SecurityConfig`, `JwtAuthFilter`, `AuthService`; wiring `OncePerRequestFilter` correctly |
-| Graceful shutdown | Designing `ActiveRequestCounter` + `ShutdownLogger` to satisfy 12F-IX; `@PreDestroy` ordering for Firestore close |
-| Firestore integration | `FirestoreConfig` with emulator auto-detection via `FIRESTORE_EMULATOR_HOST`; named database vs `(default)` tradeoff |
-| Terraform IaC | All `.tf` files — Cloud Run service, Firestore, Artifact Registry, Service Account, IAM bindings, Cloud Build trigger |
-| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → gRPC SIGSEGV and switching to noble; diagnosing PID 1 SIGTERM forwarding bug (`sh -c` swallows signal) and fixing with `exec` |
-| Integration tests | `AuthIntegrationTest`, `PatientIntegrationTest`, `HealthIntegrationTest` with Mockito Firestore mocks |
-| Debugging | Billing budget GCP 400 error diagnosis; `source_hash` trigger to avoid redundant Cloud Build runs |
-| Documentation | README structure, Mermaid architecture diagram, architecture decision table |
+# Run (with Firestore emulator)
+docker run -p 8080:8080 \
+  -e JWT_SECRET=this-is-a-32-byte-secret-key-here \
+  -e GCP_PROJECT_ID=local-dev \
+  -e FIRESTORE_EMULATOR_HOST=host.docker.internal:8090 \
+  be2:local
+```
 
-### Other Resources
-
-| Resource | Purpose |
-|---|---|
-| GCP documentation | Cloud Run SIGTERM behavior, Firestore Native Mode limits, ADC authentication flow |
-| Spring Boot docs | `server.shutdown=graceful`, `ApplicationListener<ContextClosedEvent>` lifecycle |
-| Terraform Registry | `google_cloud_run_v2_service`, `google_firestore_database`, `null_resource` provider docs |
-| Stack Overflow / GitHub Issues | Noble vs Alpine for gRPC/netty-tcnative; Firestore named database `terraform destroy` behavior |
-| Google Labs (Terraform) | Hands-on learning for first-time Terraform use; confirmed it's the de-facto industry standard and much easier to use than custom scripts |
-
-## Architecture Decisions
-
-| Decision | Rationale |
-|---|---|
-| GCP Cloud Run | Always Free tier (2M requests/month). Handles SIGTERM natively for graceful shutdown demo. |
-| Firestore (not Cloud SQL) | Always Free tier (1GB + 50K reads/day). Cloud SQL has no free tier (~$7/month minimum). |
-| Spring Boot 4.0.5 | Native `server.shutdown=graceful` covers 12F-IX without custom signal handling. |
-| Terraform (not gcloud scripts) | First-time Terraform user — learned via Google Labs. Chose it because it's the de-facto industry standard, declarative, idempotent, and much easier to use than custom shell scripts. Single `apply`/`destroy` for all resources. |
-| Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
-| Build triggered by source hash (not `timestamp()`) | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. No GitHub-triggered CI/CD; builds are intentionally Terraform-driven for simplicity. |
-| Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail, despite correct billing account ID, numeric project number, and minimal config. Workaround: create the budget manually in GCP Console → Billing → Budgets & alerts ($1 limit, 50%/90% thresholds). |
-| `exec` in Dockerfile ENTRYPOINT | `ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child process — Java never receives SIGTERM, so Spring Boot's graceful shutdown and `ShutdownLogger` never fire. Fix: prefix with `exec` so Java replaces `sh` as PID 1 and receives the signal directly. |
-| No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
-
-## Troubleshooting
-
-| Problem | Cause | Resolution |
+| Stage | Base Image | Purpose |
 |---|---|---|
-| JVM SIGSEGV crash on startup | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
-| `ShutdownLogger` logs missing in Cloud Run | `ENTRYPOINT ["sh", "-c", "java ..."]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child — Java never receives SIGTERM, so Spring Boot's graceful shutdown never runs. Cloud Run then sends SIGKILL. | Prefixed with `exec`: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]`. `exec` replaces the shell with the Java process, making Java PID 1 and ensuring it receives SIGTERM directly. |
-| `[SHUTDOWN] Draining 0 connections` even with in-flight requests | Cloud Run waits for all in-flight requests to finish **before** sending SIGTERM — by design. With the default 30s request timeout, all `/slow` requests complete before shutdown begins, so the drain count is always 0. | Set Cloud Run request timeout to 2s (shorter than the `/slow` delay). Cloud Run sends SIGTERM after 2s even though requests are still running, and `ShutdownLogger` correctly logs the live in-flight count. To trigger: send 8 parallel `/slow?delay=15` requests, then immediately scale to zero: `for i in {1..8}; do curl .../slow?delay=15 &; done; gcloud run services update be2-api --scaling=0 --region us-east1` |
-| Requirement specified a three-stage Dockerfile (Build/Release/Run) | 12-Factor V defines these as **conceptual pipeline phases**, not Docker `FROM` stages. A third "Release" stage would only copy the same JAR and redeclare the same `ENV` placeholders — no-op complexity. | Kept two stages. The Release phase is correctly handled at `docker run -e` time, which is where the immutable artifact meets runtime config. |
-| Requirement specified `DB_URL` as a runtime env var | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC over gRPC — there is no connection URL concept. | Used `GCP_PROJECT_ID` instead. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
+| Build | `eclipse-temurin:21-jdk-noble` | Gradle build, produces fat JAR |
+| Run | `eclipse-temurin:21-jre-noble` | JRE only, non-root `appuser` |
 
-## My Personal Contribution
-
-My role was **selecting the overall direction, reviewing and approving AI proposals, and prompting corrections when output was wrong or incomplete** — not manual code authoring.
-
-No significant lines of code were written manually. The AI (Claude Code) generated all source code, Terraform, and Dockerfile. I chose the task, chose GCP as the cloud provider, reviewed each output, and redirected when needed.
-
-## Skipped / Abandoned Items
-
-| Item | Reason |
-|---|---|
-| Billing budget Terraform (`google_billing_budget`) | GCP API consistently returned `400 invalid argument` with no field-level detail despite correct config. Abandoned after multiple attempts; budget was created manually in GCP Console instead. This is not a required IaC item (IaC minimum is compute + DB + network). |
-
-All eight task requirements and five checkpoints are otherwise fully satisfied.
-
-## Free Credits & AI Tool Usage
-
-**Plan:** Claude Code Pro (Anthropic) — used throughout the entire project for all code generation, debugging, and documentation.
-
-**GCP credits:** No paid credits used. All GCP resources run on Always Free tier (Cloud Run: 2M requests/month free; Firestore: 1GB + 50K reads/day free; Cloud Build: 120 build-minutes/day free). Total GCP spend: $0.
+Secrets are never baked into the image — injected at runtime via `-e` flags or Cloud Run env config.
