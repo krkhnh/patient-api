@@ -13,7 +13,7 @@ terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
 - [Assignment Requirements](#assignment-requirements)
 - [Environment Variables](#environment-variables)
 - [Quick Start (Local)](#quick-start-local)
-- [Quick Start (GCP)](#quick-start-gcp)
+- [Deployed Service (GCP)](#deployed-service-gcp)
 - [Infrastructure as Code (Terraform)](#infrastructure-as-code-terraform)
 - [API / Backend](#api--backend)
 - [Docker](#docker)
@@ -79,9 +79,7 @@ graph TB
 | Terraform (not gcloud scripts) | First-time Terraform user — learned via Google Labs. Declarative, idempotent, single `apply`/`destroy` for all resources. |
 | Cloud Build (not local Docker push) | Builds in GCP — no local Docker auth issues. 120 free build-minutes/day. |
 | Build triggered by source hash | `null_resource` trigger uses a SHA-1 of `be2-backend/src/**` — Cloud Build only runs when source actually changes, not on every `terraform apply`. |
-| Billing budget set manually (not Terraform) | `google_billing_budget` consistently returned GCP 400 "invalid argument" with no field-level detail. Created manually in GCP Console instead. Not a required IaC item. |
 | `exec` in Dockerfile ENTRYPOINT | Without `exec`, `sh` is PID 1 and doesn't forward SIGTERM to Java — Spring Boot graceful shutdown never fires. `exec` replaces `sh` with the Java process directly. |
-| No VPC / VPC Connector | Cloud Run + Firestore communicate over Google's internal network via ADC. VPC connector costs ~$7/month with no benefit for this architecture. |
 
 ## Free Credit/Plan Usage
 
@@ -91,11 +89,11 @@ graph TB
 
 ## Troubleshooting
 
-| Problem | Cause | Resolution |
-|---|---|---|
-| JVM SIGSEGV crash on startup | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
-| `ShutdownLogger` logs missing in Cloud Run | `ENTRYPOINT ["sh", "-c", "java ..."]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child — Java never receives SIGTERM, so Spring Boot's graceful shutdown never runs. Cloud Run then sends SIGKILL. | Prefixed with `exec`: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]`. `exec` replaces the shell with the Java process, making Java PID 1 and ensuring it receives SIGTERM directly. |
-| `[SHUTDOWN] Draining 0 connections` even with in-flight requests | Cloud Run waits for all in-flight requests to finish **before** sending SIGTERM — by design. With the default 30s timeout, all `/slow` requests complete before shutdown begins, so the drain count is always 0. | Set Cloud Run request timeout to 2s (shorter than the `/slow` delay). Cloud Run sends SIGTERM after 2s even though requests are still running, and `ShutdownLogger` correctly logs the live in-flight count. To trigger: `for i in {1..8}; do curl .../slow?delay=15 &; done; gcloud run services update be2-api --scaling=0 --region us-east1` |
+| Problem                                                           | Cause | Resolution |
+|-------------------------------------------------------------------|---|---|
+| JVM SIGSEGV crash on Docker startup                               | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc). |
+| `ShutdownLogger` logs missing in Cloud Run                        | `ENTRYPOINT ["sh", "-c", "java ..."]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child — Java never receives SIGTERM, so Spring Boot's graceful shutdown never runs. Cloud Run then sends SIGKILL. | Prefixed with `exec`: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]`. `exec` replaces the shell with the Java process, making Java PID 1 and ensuring it receives SIGTERM directly. |
+| `[SHUTDOWN] Draining 0 connections` even with in-flight requests  | Cloud Run waits for all in-flight requests to finish **before** sending SIGTERM — by design. With the default 30s timeout, all `/slow` requests complete before shutdown begins, so the drain count is always 0. | Set Cloud Run request timeout to 2s (shorter than the `/slow` delay). Cloud Run sends SIGTERM after 2s even though requests are still running, and `ShutdownLogger` correctly logs the live in-flight count. |
 
 ## Implementation Notes
 
@@ -110,13 +108,15 @@ Places where the literal assignment wording was adapted to fit the actual stack:
 
 My role was **selecting the overall direction, reviewing and approving AI proposals, and prompting corrections when output was wrong or incomplete** — not manual code authoring.
 
+Designed the README structure for both root and backend — deciding section organization, what belongs in each file, and how to cross-reference between them.
+
 No significant lines of code were written manually. The AI (Claude Code) generated all source code, Terraform, and Dockerfile. I chose the task, chose GCP as the cloud provider, reviewed each output, and redirected when needed.
 
 **Skipped / Abandoned Items:**
 
-| Item | Reason |
-|---|---|
-| Billing budget Terraform (`google_billing_budget`) | GCP API consistently returned `400 invalid argument` with no field-level detail despite correct config. Abandoned after multiple attempts; budget was created manually in GCP Console instead. This is not a required IaC item (IaC minimum is compute + DB + network). |
+| Item | Reason                                                                                                                                                                                                                                                                                                                                |
+|---|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Billing budget Terraform (`google_billing_budget`) | Attempted automation outside of the assignment's requirement. GCP API consistently returned `400 invalid argument` with no field-level detail despite correct config. Abandoned after multiple attempts; budget was created manually in GCP Console instead. This is not a required IaC item (IaC minimum is compute + DB + network). |
 
 ## BE-2 Checklist
 
@@ -188,7 +188,7 @@ GCP_PROJECT_ID=inspline-be2 \
 ./gradlew bootRun
 ```
 
-# Quick Start (GCP)
+# Deployed Service (GCP)
 
 **Deployed service:** https://be2-api-zyx4xq2meq-ue.a.run.app
 
@@ -225,7 +225,6 @@ terraform init          # run once, from terraform/ directory
 ```bash
 cd terraform/
 terraform apply # jwt_secret set in .tfvars
-# Manual env var: terraform apply -var="jwt_secret=YOUR_32_CHAR_SECRET"
 ```
 
 This single command provisions:
@@ -248,16 +247,6 @@ terraform destroy
 
 Uses a named Firestore database (`be2-api-db`) instead of `(default)`, so `terraform destroy` cleanly deletes it.
 
-### Network & Firewall (Serverless Equivalent)
-
-Cloud Run is a fully managed serverless platform. Traditional VPC firewall rules are replaced by:
-
-| Traditional Concept | Cloud Run Equivalent | Terraform Resource |
-|---|---|---|
-| Firewall ingress rule | `ingress = "INGRESS_TRAFFIC_ALL"` | `google_cloud_run_v2_service` |
-| Security group / ACL | IAM invoker policy (`allUsers`) | `google_cloud_run_v2_service_iam_member` |
-
-A VPC + Serverless VPC Connector was considered but rejected: ~$7/month with no security benefit for a public API.
 
 # API / Backend
 
