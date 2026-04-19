@@ -10,13 +10,9 @@
 
   <!-- Cloud Run: structured JSON for Cloud Logging -->
   <springProfile name="cloud">
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-      <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
-        <layout class="com.google.cloud.spring.logging.StackdriverJsonLayout"/>
-      </encoder>
-    </appender>
+    <include resource="com/google/cloud/spring/logging/logback-json-appender.xml"/>
     <root level="INFO">
-      <appender-ref ref="CONSOLE"/>
+      <appender-ref ref="CONSOLE_JSON"/>
     </root>
   </springProfile>
 </configuration>
