@@ -4,26 +4,20 @@ import com.google.cloud.firestore.Firestore;
 import com.inspline.be2backend.filter.ActiveRequestCounter;
 import com.inspline.be2backend.service.HealthService;
 import jakarta.annotation.PreDestroy;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
+@RequiredArgsConstructor
 public class ShutdownLogger implements ApplicationListener<ContextClosedEvent> {
-
-    private static final Logger log = LoggerFactory.getLogger(ShutdownLogger.class);
 
     private final HealthService healthService;
     private final ActiveRequestCounter counter;
     private final Firestore firestore;
-
-    public ShutdownLogger(HealthService healthService, ActiveRequestCounter counter, Firestore firestore) {
-        this.healthService = healthService;
-        this.counter = counter;
-        this.firestore = firestore;
-    }
 
     // Fires before graceful drain — marks health 503 so load balancer stops routing
     @Override

@@ -2,6 +2,7 @@ package com.inspline.be2backend.controller;
 
 import com.inspline.be2backend.dto.PatientDto;
 import com.inspline.be2backend.service.PatientService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -10,13 +11,10 @@ import java.util.concurrent.ExecutionException;
 
 @RestController
 @RequestMapping("/patients")
+@RequiredArgsConstructor
 public class PatientController {
 
     private final PatientService patientService;
-
-    public PatientController(PatientService patientService) {
-        this.patientService = patientService;
-    }
 
     @GetMapping
     public ResponseEntity<List<PatientDto>> getAll() throws ExecutionException, InterruptedException {

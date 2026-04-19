@@ -2,6 +2,7 @@ package com.inspline.be2backend.controller;
 
 import com.inspline.be2backend.dto.HealthResponse;
 import com.inspline.be2backend.service.HealthService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,13 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Slf4j
+@RequiredArgsConstructor
 public class HealthController {
 
     private final HealthService healthService;
-
-    public HealthController(HealthService healthService) {
-        this.healthService = healthService;
-    }
 
     @GetMapping("/health")
     public ResponseEntity<HealthResponse> health() {

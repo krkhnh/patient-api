@@ -2,6 +2,7 @@ package com.inspline.be2backend.service;
 
 import com.google.cloud.firestore.Firestore;
 import com.inspline.be2backend.dto.PatientDto;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -10,14 +11,11 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
 @Service
+@RequiredArgsConstructor
 public class PatientService {
 
     private final Firestore firestore;
     private static final String COLLECTION = "patients";
-
-    public PatientService(Firestore firestore) {
-        this.firestore = firestore;
-    }
 
     public List<PatientDto> getAllPatients() throws ExecutionException, InterruptedException {
         return firestore.collection(COLLECTION)
