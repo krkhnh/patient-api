@@ -69,9 +69,9 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void protectedEndpoint_noToken_returns403() throws Exception {
+    void protectedEndpoint_noToken_returns401() throws Exception {
         mockMvc.perform(get("/patients"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

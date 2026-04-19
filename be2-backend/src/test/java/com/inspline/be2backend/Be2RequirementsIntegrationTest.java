@@ -98,12 +98,12 @@ class Be2RequirementsIntegrationTest {
 
     @Test
     void req2_allThreePatientEndpoints_requireAuthentication() throws Exception {
-        mockMvc.perform(get("/patients")).andExpect(status().isForbidden());
-        mockMvc.perform(get("/patients/any-id")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/patients")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/patients/any-id")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/patients")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"x\",\"age\":1,\"diagnosis\":\"y\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
