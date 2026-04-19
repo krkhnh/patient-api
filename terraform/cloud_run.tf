@@ -11,7 +11,7 @@ resource "google_cloud_run_v2_service" "app" {
 
   template {
     service_account = google_service_account.run_sa.email
-    timeout         = "30s" # Allow in-flight requests to drain (covers 15s shutdown + /slow?delay=10)
+    timeout         = "2s" # Allow in-flight requests to drain (covers 15s shutdown + /slow?delay=10)
 
     scaling {
       min_instance_count = 0 # Scale to zero (free tier)
