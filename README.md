@@ -30,7 +30,7 @@ Used via the Claude Code CLI throughout the entire development process:
 | Graceful shutdown | Designing `ActiveRequestCounter` + `ShutdownLogger` to satisfy 12F-IX; `@PreDestroy` ordering for Firestore close |
 | Firestore integration | `FirestoreConfig` with emulator auto-detection via `FIRESTORE_EMULATOR_HOST`; named database vs `(default)` tradeoff |
 | Terraform IaC | All `.tf` files — Cloud Run service, Firestore, Artifact Registry, Service Account, IAM bindings, Cloud Build trigger |
-| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → gRPC SIGSEGV and switching to noble; diagnosing PID 1 SIGTERM forwarding bug (`sh -c` swallows signal) and fixing with `exec` |
+| Dockerfile | Multi-stage build with Noble base image; diagnosing Alpine/musl → JVM crash and switching to noble; diagnosing PID 1 SIGTERM forwarding bug (`sh -c` swallows signal) and fixing with `exec` |
 | Integration tests | `AuthIntegrationTest`, `PatientIntegrationTest`, `HealthIntegrationTest` with Mockito Firestore mocks |
 | Debugging | Billing budget GCP 400 error diagnosis; `source_hash` trigger to avoid redundant Cloud Build runs |
 | Documentation | README structure, Mermaid architecture diagram, architecture decision table |
@@ -90,7 +90,7 @@ graph TB
 
 | Problem                                                           | Cause | Resolution                                                                                                                                                                                                   |
 |-------------------------------------------------------------------|---|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| JVM SIGSEGV crash on Docker startup                               | Alpine Linux uses musl libc; Firestore SDK's gRPC transport (netty-tcnative) requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc).                                                                                            |
+| JVM SIGSEGV crash on Docker startup                               | Alpine Linux uses musl libc; the Firestore SDK requires glibc — musl causes a native crash. | Switched base image from `eclipse-temurin:21-jre-alpine` to `eclipse-temurin:21-jre-noble` (Debian-based, glibc).                                                                                            |
 | `ShutdownLogger` logs missing in Cloud Run                        | `ENTRYPOINT ["sh", "-c", "java ..."]` makes `sh` PID 1. Cloud Run sends SIGTERM to PID 1, but `sh -c` does not forward signals to its child — Java never receives SIGTERM, so Spring Boot's graceful shutdown never runs. Cloud Run then sends SIGKILL. | Prefixed with `exec`: `ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]`. `exec` replaces the shell with the Java process, making Java PID 1 and ensuring it receives SIGTERM directly.          |
 | `[SHUTDOWN] Draining 0 connections` even with in-flight requests  | Cloud Run waits for all in-flight requests to finish **before** sending SIGTERM — by design. With the default 30s timeout, all `/slow` requests complete before shutdown begins, so the drain count is always 0. | Set Cloud Run request timeout to 5s (shorter than the `/slow` delay). Cloud Run sends SIGTERM after 2s even though requests are still running, and `ShutdownLogger` correctly logs the live in-flight count. |
 
@@ -101,7 +101,7 @@ Places where the literal assignment wording was adapted to fit the actual stack:
 | Assignment Wording | Implementation | Reason |
 |---|---|---|
 | Three-stage Dockerfile (Build/Release/Run) | Two-stage Dockerfile (Build + Run) | 12-Factor V defines these as **conceptual pipeline phases**, not Docker `FROM` stages. A third "Release" stage would only copy the same JAR and redeclare the same `ENV` placeholders — no-op complexity. The Release phase is correctly handled at `docker run -e` time, where the immutable artifact meets runtime config. |
-| `DB_URL` as a runtime env var | `GCP_PROJECT_ID` instead | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC over gRPC — there is no connection URL concept. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
+| `DB_URL` as a runtime env var | `GCP_PROJECT_ID` instead | `DB_URL` is a SQL-world convention (JDBC). Firestore connects via GCP project identity + ADC — there is no connection URL concept. Satisfies the same 12F-V config-injection principle with the correct abstraction for this stack. |
 
 ## Personal Contribution
 
