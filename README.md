@@ -42,7 +42,6 @@ Used via the Claude Code CLI throughout the entire development process:
 | GCP documentation | Cloud Run SIGTERM behavior, Firestore Native Mode limits, ADC authentication flow |
 | Spring Boot docs | `server.shutdown=graceful`, `ApplicationListener<ContextClosedEvent>` lifecycle |
 | Terraform Registry | `google_cloud_run_v2_service`, `google_firestore_database`, `null_resource` provider docs |
-| Stack Overflow / GitHub Issues | Noble vs Alpine for gRPC/netty-tcnative; Firestore named database `terraform destroy` behavior |
 | Google Labs (Terraform) | Hands-on learning for first-time Terraform use; confirmed it's the de-facto industry standard and much easier to use than custom scripts |
 
 # Assignment Requirements
