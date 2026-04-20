@@ -85,4 +85,4 @@ terraform destroy                                        # tear down everything
 - **Noble base image** (not Alpine): Firestore SDK uses gRPC + netty-tcnative which requires glibc; Alpine (musl) causes JVM SIGSEGV.
 - **Cloud Build** (not local Docker push): avoids local Docker auth complexity; 120 free build-minutes/day.
 - **No VPC/VPC Connector**: Cloud Run ↔ Firestore communicate over Google's internal network via ADC; VPC Connector adds ~$7/month with no benefit.
-- **Cloud Run timeout = 2s** (`cloud_run.tf`): Cloud Run's own request timeout is short; the 15s graceful drain happens inside the JVM before Cloud Run kills the container.
+- **Cloud Run timeout = 5s** (`cloud_run.tf`): Cloud Run's own request timeout is short; the 15s graceful drain happens inside the JVM before Cloud Run kills the container.
