@@ -54,6 +54,10 @@ resource "google_cloud_run_v2_service" "app" {
     }
   }
 
+  lifecycle {
+    ignore_changes = [client]
+  }
+
   depends_on = [
     null_resource.docker_build,
     google_firestore_database.default,
