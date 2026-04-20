@@ -7,6 +7,9 @@ be2-backend/   Spring Boot 4 REST API (Java 21, Gradle)
 terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
 ```
 
+## [Demo Video](https://www.dropbox.com/scl/fi/h6mkm7y7fomk0aysi9q5h/Inspline-BE-2-5-mins-demo.mkv?rlkey=hyxsubwtoulv46rkiih54n0qd&st=4vklgxhs&dl=0)
+
+
 ## Table of Contents
 
 - [Technologies and Resources Used](#technologies-and-resources-used)
