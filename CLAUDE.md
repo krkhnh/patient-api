@@ -47,7 +47,8 @@ The project uses Gradle dependency locking. After adding or upgrading dependenci
 
 **Security:**
 - `JwtAuthFilter` (`filter/`) extends `OncePerRequestFilter`, extracts the `Bearer` token, calls `AuthService.validateAndExtractUsername()`, and sets `SecurityContextHolder`. Expired tokens → 401; invalid tokens → 403.
-- `SecurityConfig` registers `JwtAuthFilter` and sets `STATELESS` session policy; `/auth/login`, `/health`, `/slow`, `/actuator/health` are public; `/patients/**` requires authentication.
+- `SecurityConfig` instantiates `JwtAuthFilter` directly via `new` and registers it with `addFilterBefore` — it is **not** a Spring bean. Do not add `@Component`; that would cause it to run twice.
+- `SecurityConfig` sets `STATELESS` session policy; `/auth/login`, `/health`, `/slow`, `/actuator/health` are public; `/patients/**` requires authentication.
 - Hardcoded credentials live in `AuthService` (`admin/password123`, `doctor/secret456`).
 
 **Graceful shutdown (12F-IX):**
@@ -82,6 +83,7 @@ terraform destroy                                        # tear down everything
 
 ## Key Technical Decisions
 
+- **Logging profiles**: `logback-spring.xml` switches on the `cloud` Spring profile — structured JSON (via `spring-cloud-gcp-starter-logging`) for Cloud Run, human-readable console locally. Cloud Run sets `SPRING_PROFILES_ACTIVE=cloud` via the env var in `cloud_run.tf`.
 - **Noble base image** (not Alpine): Firestore SDK uses gRPC + netty-tcnative which requires glibc; Alpine (musl) causes JVM SIGSEGV.
 - **Cloud Build** (not local Docker push): avoids local Docker auth complexity; 120 free build-minutes/day.
 - **No VPC/VPC Connector**: Cloud Run ↔ Firestore communicate over Google's internal network via ADC; VPC Connector adds ~$7/month with no benefit.
