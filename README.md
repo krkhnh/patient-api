@@ -7,7 +7,9 @@ be2-backend/   Spring Boot 4 REST API (Java 21, Gradle)
 terraform/     GCP infrastructure (Cloud Run + Firestore + Artifact Registry)
 ```
 
-## [Demo Video](https://www.dropbox.com/scl/fi/h6mkm7y7fomk0aysi9q5h/Inspline-BE-2-5-mins-demo.mkv?rlkey=hyxsubwtoulv46rkiih54n0qd&st=4vklgxhs&dl=0)
+## Demo Video
+
+[Watch on Dropbox](https://www.dropbox.com/scl/fi/h6mkm7y7fomk0aysi9q5h/Inspline-BE-2-5-mins-demo.mkv?rlkey=hyxsubwtoulv46rkiih54n0qd&st=4vklgxhs&dl=0)
 
 
 ## Table of Contents
@@ -131,7 +133,7 @@ No significant lines of code were written manually. The AI (Claude Code) generat
 | 5 | IaC (Infrastructure as Code) | ✅ | Terraform provisions all GCP resources with a single `terraform apply`. |
 | 6 | Health Check 엔드포인트 | ✅ | `GET /health` returns 200 (healthy) / 503 (shutting down / DB disconnected). |
 | 7 | 클라우드 배포 | ✅ | Deployed to GCP Cloud Run: https://be2-api-zyx4xq2meq-ue.a.run.app |
-| 8 | 데모 비디오 (5분 이내) | — | Scenarios below. |
+| 8 | 데모 비디오 (5분 이내) | ✅ | [Demo Video](https://www.dropbox.com/scl/fi/h6mkm7y7fomk0aysi9q5h/Inspline-BE-2-5-mins-demo.mkv?rlkey=hyxsubwtoulv46rkiih54n0qd&st=4vklgxhs&dl=0) — covers all 6 scenarios (a)–(f). |
 
 **Demo video scenarios (requirement 8):**
 
