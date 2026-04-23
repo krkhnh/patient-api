@@ -21,7 +21,7 @@ WORKDIR /app
 RUN groupadd -r appgroup && useradd -r -g appgroup appuser
 USER appuser
 
-COPY --from=build /workspace/build/libs/be2-backend-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=build /workspace/build/libs/patient-api-0.0.1-SNAPSHOT.jar app.jar
 
 EXPOSE 8080
 

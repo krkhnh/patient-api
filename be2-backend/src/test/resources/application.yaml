@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: be2-backend-test
+    name: patient-api-test
   lifecycle:
     timeout-per-shutdown-phase: 15s
 

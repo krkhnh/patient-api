@@ -18,5 +18,5 @@ variable "jwt_secret" {
 variable "app_name" {
   description = "Application / Cloud Run service name"
   type        = string
-  default     = "be2-api"
+  default     = "patient-api"
 }

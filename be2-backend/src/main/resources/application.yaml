@@ -4,7 +4,7 @@ server:
 
 spring:
   application:
-    name: be2-backend
+    name: patient-api
   lifecycle:
     timeout-per-shutdown-phase: 15s  # 12F-IX: drain window for in-flight requests
 
